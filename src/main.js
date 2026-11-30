@@ -26,6 +26,7 @@ let mode = 'loading';
 let admin = false;
 let state = { settings: DEFAULT_SETTINGS, guests: [], gifts: [], photos: DEFAULT_PHOTOS, planning: structuredClone(DEFAULT_PLANNING), guest: null };
 let activeTab = 'guests';
+let activePlanningSection = 'overview';
 let guestFilter = 'all';
 let editingGuestId = null;
 let editingGiftId = null;
@@ -153,7 +154,20 @@ function planningItemRow(type,item,details) {
 }
 function planningPanel() {
   const p=planningData(), v=p.venue;
-  return `<h3>Planejamento da festa</h3><p>Informações do espaço, capacidade e ideias de organização.</p><form id="venue-form" class="admin-form"><label>Salão / espaço<input name="name" maxlength="120" value="${esc(v.name)}" placeholder="Nome do salão"></label><div class="planner-fields"><label>Capacidade<input name="capacity" value="${esc(v.capacity)}" placeholder="Ex.: 80 pessoas"></label><label>Mesas<input name="tables" value="${esc(v.tables)}" placeholder="Quantidade / tipo"></label><label>Cadeiras<input name="chairs" value="${esc(v.chairs)}" placeholder="Quantidade"></label></div><label>Disposição dos espaços<textarea name="layout" maxlength="3000" placeholder="Pista, mesas, buffet, área infantil...">${esc(v.layout)}</textarea></label><label>Decoração e referências<textarea name="decoration" maxlength="3000" placeholder="Paleta, tema, referências e links...">${esc(v.decoration)}</textarea></label><button class="button button-primary">Salvar planejamento</button></form>`;
+  const menuTotal=p.menu.reduce((sum,item)=>sum+itemTotal(item),0);
+  const budgetTotal=p.budget.reduce((sum,item)=>sum+itemTotal(item),0);
+  const total=menuTotal+budgetTotal;
+  const contracted=p.budget.filter(i=>i.status==='comprado'||i.status==='pago').reduce((s,i)=>s+itemTotal(i),0);
+  const paid=p.budget.filter(i=>i.status==='pago').reduce((s,i)=>s+itemTotal(i),0);
+  const pending=total-paid;
+  const sections=[['overview','Espaço e definições'],['menu','Menu'],['budget','Orçamento'],['shopping','Compras'],['ideas','Ideias']];
+  let content;
+  if(activePlanningSection==='menu') content=menuPanel();
+  else if(activePlanningSection==='budget') content=budgetPanel();
+  else if(activePlanningSection==='shopping') content=shoppingPanel();
+  else if(activePlanningSection==='ideas') content=ideasPanel();
+  else content=`<h3>Espaço e definições do evento</h3><p>Organize o local, a estrutura e as decisões gerais da festa.</p><form id="venue-form" class="admin-form"><label>Salão / espaço<input name="name" maxlength="120" value="${esc(v.name)}" placeholder="Nome do salão"></label><div class="planner-fields"><label>Capacidade<input name="capacity" value="${esc(v.capacity)}" placeholder="Ex.: 80 pessoas"></label><label>Mesas<input name="tables" value="${esc(v.tables)}" placeholder="Quantidade / tipo"></label><label>Cadeiras<input name="chairs" value="${esc(v.chairs)}" placeholder="Quantidade"></label></div><label>Disposição dos espaços<textarea name="layout" maxlength="3000" placeholder="Pista, mesas, buffet, área infantil...">${esc(v.layout)}</textarea></label><label>Decoração e referências<textarea name="decoration" maxlength="3000" placeholder="Paleta, tema, referências e links...">${esc(v.decoration)}</textarea></label><button class="button button-primary">Salvar planejamento</button></form>`;
+  return `<h3>Planejamento do evento</h3><p>Espaço, menu, custos, compras e ideias em um só lugar.</p><div class="event-investment"><div><span>Investimento previsto</span><strong>${currency(total)}</strong><small>Menu ${currency(menuTotal)} · Orçamento ${currency(budgetTotal)}</small></div><div><span>Contratado</span><strong>${currency(contracted)}</strong></div><div><span>Pago</span><strong>${currency(paid)}</strong></div><div><span>Pendente</span><strong>${currency(pending)}</strong></div></div><div class="planning-tabs">${sections.map(([id,label])=>`<button type="button" data-planning-section="${id}" class="${activePlanningSection===id?'active':''}">${label}</button>`).join('')}</div><div class="planning-section">${content}</div>`;
 }
 function menuPanel() {
   const p=planningData(), current=editingPlanningItem?.type==='menu' ? p.menu.find(item=>item.id===editingPlanningItem.id) : null;
@@ -171,7 +185,7 @@ function shoppingPanel() {
 }
 function ideasPanel() {
   const p=planningData(), current=editingPlanningItem?.type==='ideas' ? p.ideas.find(item=>item.id===editingPlanningItem.id) : null;
-  return `<h3>Ideias e referências</h3><p>Guarde inspirações, links e decisões que ainda estão em aberto.</p><form id="idea-form" class="admin-form"><input type="hidden" name="id" value="${esc(current?.id||'')}"><label>Ideia / referência<input name="name" required maxlength="140" value="${esc(current?.name||'')}" placeholder="Ex.: painel de balões"></label><label>Link (opcional)<input name="link" type="url" value="${esc(current?.link||'')}" placeholder="https://..."></label><label>Observação<textarea name="note" maxlength="500">${esc(current?.note||'')}</textarea></label><button class="button button-primary">${current?'Salvar referência':'Guardar ideia'}</button>${current?'<button type="button" class="button button-outline" data-planning-cancel>Cancelar edição</button>':''}</form>${p.ideas.length?p.ideas.map(i=>planningItemRow('ideas',i,'Ideia em aberto')).join(''):'<div class="empty-state">Nenhuma ideia guardada por enquanto.</div>'}`;
+  return `<h3>Ideias e referências</h3><p>Guarde inspirações, links e decisões que ainda estão em aberto.</p><form id="idea-form" class="admin-form"><input type="hidden" name="id" value="${esc(current?.id||'')}"><label>Ideia / referência<input name="name" required maxlength="140" value="${esc(current?.name||current?.title||'')}" placeholder="Ex.: painel de balões"></label><label>Link (opcional)<input name="link" type="url" value="${esc(current?.link||'')}" placeholder="https://..."></label><label>Observação<textarea name="note" maxlength="500">${esc(current?.note||'')}</textarea></label><button class="button button-primary">${current?'Salvar referência':'Guardar ideia'}</button>${current?'<button type="button" class="button button-outline" data-planning-cancel>Cancelar edição</button>':''}</form>${p.ideas.length?p.ideas.map(i=>planningItemRow('ideas',i,'Ideia em aberto')).join(''):'<div class="empty-state">Nenhuma ideia guardada por enquanto.</div>'}`;
 }
 function prepareImage(file) {
   return new Promise((resolve, reject) => {
@@ -227,15 +241,11 @@ function renderAdmin() {
   const box = $('#admin-content');
   if (mode === 'offline') { box.innerHTML = '<div class="admin-banner">O painel está indisponível. Configure as variáveis do Redis e de acesso na Vercel e faça um novo deploy.</div>'; return; }
   if (!admin) { box.innerHTML = `<div class="login-box"><h3>Bem-vindo à área da família</h3><p class="admin-hint">Entre com seu usuário e senha para editar o convite.</p><form id="login-form" class="admin-form"><label>Usuário<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label><label>Senha<input type="password" name="password" required autocomplete="current-password"></label><button class="button button-primary">Entrar</button></form></div>`; return; }
-  const tabs = [['guests','Convidados'],['gifts','Presentes'],['photos','Álbum'],['settings','Evento'],['planning','Planejamento'],['menu','Menu'],['budget','Orçamento'],['shopping','Compras'],['ideas','Ideias']];
+  const tabs = [['guests','Convidados'],['gifts','Presentes'],['photos','Álbum'],['settings','Evento'],['planning','Planejamento']];
   box.innerHTML = `${mode === 'local' ? '<div class="admin-banner">Modo local: as alterações ficam apenas neste navegador. Para compartilhar dados entre convidados, configure o banco no deploy.</div>' : '<div class="admin-banner success">Dados compartilhados estão ativos.</div>'}<div class="admin-tabs">${tabs.map(([id,label]) => `<button data-tab="${id}" class="${activeTab === id ? 'active' : ''}">${label}</button>`).join('')}</div><div class="admin-panel">${adminPanel()}</div><div class="admin-toolbar"><span class="admin-hint">${mode === 'local' ? 'Prévia local' : 'Painel protegido'}</span>${mode === 'cloud' ? '<button id="admin-logout">Sair</button>' : ''}</div>`;
 }
 function adminPanel() {
   if (activeTab === 'planning') return planningPanel();
-  if (activeTab === 'menu') return menuPanel();
-  if (activeTab === 'budget') return budgetPanel();
-  if (activeTab === 'shopping') return shoppingPanel();
-  if (activeTab === 'ideas') return ideasPanel();
   if (activeTab === 'guests') {
     const guests = [...(state.guests || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
     const filtered = guests.filter(g => guestFilter === 'all' || (guestFilter === 'adults' ? Number(g.adults ?? 1) > 0 : Number(g.children) > 0));
@@ -256,7 +266,17 @@ document.addEventListener('click', async event => {
   try {
     if (target.id === 'admin-open') { location.href='?familia'; }
     else if (target.dataset.tab) { activeTab = target.dataset.tab; renderAdmin(); }
-    else if (target.dataset.planningEdit) { const [type,id]=target.dataset.planningEdit.split(':'); editingPlanningItem={type,id}; activeTab=type; renderAdmin(); }
+    else if (target.dataset.planningSection) { activePlanningSection=target.dataset.planningSection; renderAdmin(); }
+    else if (target.dataset.planningEdit) {
+      const [type,id]=target.dataset.planningEdit.split(':');
+      if (!['menu','budget','shopping','ideas'].includes(type)) return;
+      if (!planningData()[type].some(item=>item.id===id)) throw new Error('Este item não está mais disponível. Atualize a página e tente novamente.');
+      editingPlanningItem={type,id}; activeTab='planning'; activePlanningSection=type; renderAdmin();
+      const formId={menu:'menu-form',budget:'budget-form',shopping:'shopping-form',ideas:'idea-form'}[type];
+      const form=document.getElementById(formId);
+      form?.scrollIntoView({behavior:'smooth',block:'center'});
+      form?.elements.namedItem('name')?.focus({preventScroll:true});
+    }
     else if (target.dataset.planningDelete) { const [type,id]=target.dataset.planningDelete.split(':'); if(confirm('Excluir este item?')) { const planning=planningData(); planning[type]=planning[type].filter(item=>item.id!==id); await mutate('savePlanning',{planning}); toast('Item excluído.'); } }
     else if (target.dataset.planningToggle) { const planning=planningData(); const item=planning.shopping.find(row=>row.id===target.dataset.planningToggle); if(item) { item.done=!item.done; await mutate('savePlanning',{planning}); } }
     else if (target.hasAttribute('data-planning-cancel')) { editingPlanningItem=null; renderAdmin(); }
@@ -297,8 +317,9 @@ document.addEventListener('submit', async event => {
       if(kind==='budget') { const quantity=Number(data.quantity),unitPrice=Number(data.unitPrice); if(!item.name || !Number.isFinite(quantity) || quantity<=0 || !Number.isFinite(unitPrice) || unitPrice<0) throw new Error('Confira o custo, a quantidade e o valor unitário.'); item={...item,category:data.category,quantity,unitPrice,status:data.status}; }
       if(kind==='shopping' && !item.name) throw new Error('Informe o item da lista.');
       if(kind==='ideas' && !item.name) throw new Error('Informe a ideia ou referência.');
-      const previous=planning[kind].find(row=>row.id===id);
-      if(previous) item={...previous,...item}; else planning[kind].push(item);
+      const itemIndex=planning[kind].findIndex(row=>row.id===id);
+      if(data.id && itemIndex<0) throw new Error('Este item não está mais disponível. Atualize a página e tente novamente.');
+      if(itemIndex>=0) planning[kind][itemIndex]={...planning[kind][itemIndex],...item}; else planning[kind].push(item);
       await mutate('savePlanning',{planning}); editingPlanningItem=null; renderAdmin(); toast('Alterações salvas!');
     }
     else if (formId === 'guest-form') { const adults=Number(data.adults), children=Number(data.children); if (adults + children < 1) throw new Error('Informe pelo menos um adulto ou uma criança.'); if (data.id) { await mutate('updateGuest',{ id:data.id, name:data.name, adults, children }); editingGuestId = null; renderAdmin(); toast('Convidado atualizado!'); } else { await mutate('addGuest',{ name:data.name, adults, children }); toast('Convidado adicionado!'); } }
